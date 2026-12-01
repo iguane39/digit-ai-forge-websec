@@ -5,6 +5,21 @@ version de l'écosystème, posés par le pilot. Les unités versionnées ici son
 `VERSION`, champ `version` de leur sortie) et les référentiels (frontmatter `version`). Ce journal
 commence le 28/10/2026 ; l'historique antérieur se lit dans `git log`.
 
+## 2026-12-01 — `oracle-dast` 0.5.2 : une fin de fenêtre en date seule vaut la fin du jour, et le refus montre les instants comparés (TF-2974)
+
+- **Effet** : une autorisation `{debut: 2026-11-30, fin: 2026-11-30}` est valable toute la journée du 30. Avant, `fin: 2026-11-30` se lisait comme
+  minuit UTC au début du 30 et le refus `DAST-AUTZ-FENETRE` tombait dès l'après-midi du même jour (« 2026-11-30 n'est pas compris entre 2026-11-30
+  et 2026-11-30 », signalé par un produit le 30/11/2026). Désormais une `fin` en date seule vaut 23:59:59.999 **heure locale du poste** (le
+  fuseau du processus, `Europe/Paris` sur le poste de développement, nommé dans le refus). Le refus affiche `maintenant`, `début` et `fin`
+  comme instants avec leur décalage (`2026-11-30T23:59:59.999+01:00`) et dit quand une date seule a été lue comme la fin du jour.
+- **Ce qui ne change pas** : une `fin` avec heure se lit telle qu'écrite (jamais étendue) ; un `debut` en date seule garde sa lecture, minuit UTC
+  (le refus le dit) ; la garde reste fermée : une date seule qui n'existe pas (`2026-02-30`) est maintenant refusée comme illisible au lieu d'être
+  décalée au 2 mars par le lecteur de dates. Aucune autre garde, aucun seuil ni aucune option ne change.
+- **Garde** : `oracles/self-test.mjs`, bloc TF-2974, fenêtres écrites à l'exécution sur le jour local du poste : fin en date seule = aujourd'hui
+  passe (rouge sur la 0.5.1), fin en date seule = la veille est refusée avec les trois instants et le fuseau (rouge sur la 0.5.1 pour le message),
+  fin avec heure passée toujours refusée, `2026-02-30` refusée comme illisible (rouge sur la 0.5.1). `wstg-cas.md` passe à 0.2.10
+  (`oracle_dast: 0.5.2`) : aucun cas ni mode changé.
+
 ## 2026-11-26 — `oracle-dast` 0.5.1 : un script ZAP natif qui tire lui-même l'image `weekly` n'est plus jugé en silence (TF-2884)
 
 - **Effet** : `zap-baseline.py`, `zap-full-scan.py` et `zap-api-scan.py`, lancés hors d'un conteneur (`WEBSEC_DAST_ZAP` ou `PATH`),

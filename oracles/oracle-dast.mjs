@@ -21,7 +21,8 @@
 //   4. l'ORIGINE de `--cible` doit figurer À L'IDENTIQUE dans `cibles` — comparaison exacte
 //      d'origine (schéma + hôte + port), aucun joker, aucun sous-domaine implicite, aucune
 //      correspondance partielle : une faute de frappe est un refus, pas une approximation ;
-//   5. la date du jour doit tomber dans `fenetre` — une autorisation périmée ne vaut plus ;
+//   5. la date du jour doit tomber dans `fenetre` — une autorisation périmée ne vaut plus ; une `fin` en
+//      date seule vaut la fin de ce jour (23:59:59.999, heure locale du poste, TF-2974) ;
 //   6. `environnement: "production"` exige en plus `autorisation_production_distincte: true`
 //      (garde-fou n°3 : instance dédiée par défaut) ;
 //   7. le mode actif (au-delà de la passe passive) exige `actif_autorise: true`.
@@ -99,7 +100,7 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const VERSION = "0.5.1";
+const VERSION = "0.5.2";
 const ORACLE = "oracle-dast";
 // `domaine` : champ du contrat d'oracle générique du pilot ; les deux oracles antérieurs de
 // cette forge (exposition, sca) le précèdent et ne le portent pas encore.
@@ -221,15 +222,36 @@ if (!originesAutorisees.includes(origineCible)) {
 }
 
 // ── 5. Fenêtre d'autorisation ────────────────────────────────────────────────
+// TF-2974 : une `fin` écrite en date seule (« 2026-11-30 », sans heure) se lisait comme minuit UTC au début du
+// jour, et une autorisation d'une journée se refermait avant d'avoir servi. Elle se lit maintenant comme la fin du
+// jour : 23:59:59.999, heure LOCALE du poste (le fuseau du processus, nommé dans le refus). Seule la date seule est
+// étendue : une fin avec heure se lit telle qu'écrite, sans rien lui ajouter. Une date seule qui n'existe pas
+// (« 2026-02-30 ») est illisible, jamais décalée au mois suivant. `debut` en date seule garde sa lecture (minuit UTC).
+const DATE_SEULE = /^\d{4}-\d{2}-\d{2}$/;
+const fuseau = Intl.DateTimeFormat().resolvedOptions().timeZone || "fuseau du poste";
+const finDeJourLocale = (s) => {
+  const [a, m, j] = s.split("-").map(Number);
+  const d = new Date(a, m - 1, j, 23, 59, 59, 999);
+  return d.getFullYear() === a && d.getMonth() === m - 1 && d.getDate() === j ? d : new Date(NaN);
+};
+// L'instant écrit avec son décalage local (« 2026-11-30T23:59:59.999+01:00 ») : il se compare à l'œil, sans calcul.
+const instantLocal = (d) => {
+  const p = (n, l = 2) => String(n).padStart(l, "0");
+  const dec = -d.getTimezoneOffset(), signe = dec < 0 ? "-" : "+", aDec = Math.abs(dec);
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}${signe}${p(Math.floor(aDec / 60))}:${p(aDec % 60)}`;
+};
 const maintenant = new Date();
 const debut = new Date(autz.fenetre.debut);
-const fin = new Date(autz.fenetre.fin);
+const finDateSeule = typeof autz.fenetre.fin === "string" && DATE_SEULE.test(autz.fenetre.fin);
+const fin = finDateSeule ? finDeJourLocale(autz.fenetre.fin) : new Date(autz.fenetre.fin);
 if (Number.isNaN(debut.getTime()) || Number.isNaN(fin.getTime())) {
   add("bloquant", "DAST-AUTZ-FENETRE", `fenêtre d'autorisation illisible (debut=« ${autz.fenetre.debut} », fin=« ${autz.fenetre.fin} ») — dates ISO attendues. Refus net.`, autorisationPath);
   sortir("FAIL", 1);
 }
 if (maintenant < debut || maintenant > fin) {
-  add("bloquant", "DAST-AUTZ-FENETRE", `autorisation hors fenêtre : ${maintenant.toISOString().slice(0, 10)} n'est pas compris entre ${autz.fenetre.debut} et ${autz.fenetre.fin}. Une autorisation périmée ou non encore ouverte ne vaut pas autorisation.`, autorisationPath);
+  const debutDit = typeof autz.fenetre.debut === "string" && DATE_SEULE.test(autz.fenetre.debut) ? ", date sans heure lue comme minuit UTC" : "";
+  const finDit = finDateSeule ? `, date sans heure lue comme la fin du jour : 23:59:59.999 heure locale du poste, fuseau ${fuseau}` : "";
+  add("bloquant", "DAST-AUTZ-FENETRE", `autorisation hors fenêtre : maintenant = ${instantLocal(maintenant)} n'est pas compris entre début = ${instantLocal(debut)} (« ${autz.fenetre.debut} »${debutDit}) et fin = ${instantLocal(fin)} (« ${autz.fenetre.fin} »${finDit}). Une autorisation périmée ou non encore ouverte ne vaut pas autorisation.`, autorisationPath);
   sortir("FAIL", 1);
 }
 

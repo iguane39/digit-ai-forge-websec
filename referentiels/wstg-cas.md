@@ -1,7 +1,7 @@
 ---
-version: 0.2.9
+version: 0.2.10
 challenge_date: 2026-08-14
-oracle_dast: 0.5.1
+oracle_dast: 0.5.2
 sources:
   - "OWASP Web Security Testing Guide (WSTG) 4.2 — publié 2020-12, stable au 2026-08-14 (v5.0 non publiée à cette date), licence CC BY-SA 4.0 — https://github.com/OWASP/wstg"
   - "Sommaire des cas WSTG 4.2 (chapitres 4.1 à 4.12) — https://owasp.org/www-project-web-security-testing-guide/v42/"
@@ -75,6 +75,10 @@ version 0.5.0.
 `zap-baseline.py`, `zap-full-scan.py` ou `zap-api-scan.py` tire lui-même l'image `weekly` : les règles qui jugent alors la cible ne sont
 pas celles de `referentiels/zap-regles.json`. Aucun cas ni mode de la colonne « Outillage » ne change. `oracle_dast` du frontmatter
 suit la version 0.5.1.
+
+**Ajout du 01/12/2026 (0.2.10, TF-2974).** `oracle-dast` 0.5.2 lit une `fin` de fenêtre écrite en date seule comme la fin de ce jour
+(23:59:59.999, heure locale du poste) et affiche dans le refus les instants comparés. Aucun cas ni mode de la colonne « Outillage » ne
+change. `oracle_dast` du frontmatter suit la version 0.5.2.
 
 **Colonne « Outillage »** : `oracle-exposition` | `oracle-sca` | `oracle-dast` | `manuel` —
 jamais inventée. Un cas confié à `oracle-dast` nomme toujours le mode qui le lève, `passif` ou `actif` :

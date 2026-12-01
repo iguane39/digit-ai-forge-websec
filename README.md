@@ -205,7 +205,7 @@ en scan.
 | Autorisation écrite | `--autorisation <f.json>` ou `WEBSEC_DAST_AUTORISATION` | `DAST-AUTZ-ABSENTE` |
 | Complétude | `autorisation_ecrite: true`, `mandat`, `proprietaire`, `environnement`, `cibles`, `fenetre{debut,fin}` | `DAST-AUTZ-CHAMPS` |
 | Périmètre nommé | origine de `--cible` **identique** à une entrée de `cibles` — aucun joker, aucun sous-domaine implicite | `DAST-AUTZ-CIBLE` |
-| Fenêtre datée | la date du jour tombe dans `fenetre` — une autorisation périmée n'autorise plus | `DAST-AUTZ-FENETRE` |
+| Fenêtre datée | la date du jour tombe dans `fenetre` — une autorisation périmée n'autorise plus ; une `fin` en date seule (`2026-11-30`) vaut la fin de ce jour, 23:59:59.999 heure locale du poste (0.5.2, TF-2974), et le refus affiche les trois instants comparés | `DAST-AUTZ-FENETRE` |
 | Instance dédiée | `environnement: "production"` exige `autorisation_production_distincte: true` | `DAST-AUTZ-PROD` |
 | Actif déclaré | `--mode actif` exige `actif_autorise: true` (le passif est le défaut) | `DAST-AUTZ-MODE` |
 

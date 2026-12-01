@@ -384,6 +384,50 @@ function runDast(args, env) {
   const aucunRefus = !(r.findings || []).some((f) => String(f.regle).startsWith("DAST-AUTZ"));
   ok(r.verdict === "PASS" && aucunRefus, `autorisation conforme + rapport ZAP propre → PASS sans aucun refus DAST-AUTZ-* (obtenu ${r.verdict})`);
 }
+// ── TF-2974 · une date seule en fin de fenêtre vaut la fin du jour, et le refus montre les instants ──
+// La fin « 2026-11-30 » était lue comme minuit au début du 30 : une autorisation d'une journée se refermait avant
+// d'avoir servi. Les fenêtres sont écrites à l'exécution, sur le jour local du poste (le self-test ne peut pas
+// figer l'horloge de l'oracle) : « aujourd'hui » et « la veille » ne dépendent d'aucune date de fixture.
+{
+  const jourLocal = (decalage) => {
+    const d = new Date(); d.setDate(d.getDate() + decalage);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const dossierFenetre = fs.mkdtempSync(path.join(os.tmpdir(), "websec-fenetre-"));
+  const fenetre = (nom, debut, fin) => {
+    const modele = JSON.parse(fs.readFileSync(AUTZ("autorisation-valide.json"), "utf8"));
+    const f = path.join(dossierFenetre, `${nom}.json`);
+    fs.writeFileSync(f, JSON.stringify({ ...modele, fenetre: { debut, fin } }));
+    return f;
+  };
+  const jouer = (nom, debut, fin) => runDast(["--cible", CIBLE_OK, "--autorisation", fenetre(nom, debut, fin), "--rapport", AUTZ("rapport-zap-propre.json")]);
+  const msgFenetre = (r) => ((r.findings || []).find((f) => f.regle === "DAST-AUTZ-FENETRE") || {}).msg || "";
+  const aujourdhui = jourLocal(0), veille = jourLocal(-1);
+  try {
+    {
+      const r = jouer("fin-aujourdhui", veille, aujourdhui);
+      ok(r.verdict === "PASS" && !aRegle(r, "DAST-AUTZ-FENETRE"), `TF-2974 · VERT — fin en date seule = aujourd'hui : l'autorisation vaut jusqu'à la fin du jour (obtenu ${r.verdict}, « ${msgFenetre(r).slice(0, 80)} »)`);
+    }
+    {
+      const r = jouer("fin-veille", veille, veille);
+      const m = msgFenetre(r);
+      ok(r.verdict === "FAIL" && aRegle(r, "DAST-AUTZ-FENETRE"), `TF-2974 · ROUGE — fin en date seule = la veille : refus DAST-AUTZ-FENETRE, la fin du jour d'hier est passée (obtenu ${r.verdict})`);
+      ok(/maintenant = \d{4}-\d\d-\d\dT[\d:.]+[+-]\d\d:\d\d/.test(m) && /début = \d{4}-\d\d-\d\dT[\d:.]+[+-]\d\d:\d\d/.test(m) && new RegExp(`fin = ${veille}T23:59:59\\.999[+-]\\d\\d:\\d\\d`).test(m),
+        `TF-2974 · le refus affiche les trois instants comparés (maintenant, début, fin lue à 23:59:59.999 locale) (obtenu « ${m.slice(0, 200)} »)`);
+      ok(/fuseau/.test(m) && /fin du jour/.test(m), `TF-2974 · le refus dit le fuseau retenu et que la date seule a été lue comme la fin du jour (obtenu « ${m.slice(0, 200)} »)`);
+    }
+    {
+      // une fin AVEC heure n'est jamais étendue : seule la date seule vaut « fin du jour »
+      const r = jouer("fin-heure-passee", veille, `${aujourdhui}T00:00:00`);
+      ok(r.verdict === "FAIL" && aRegle(r, "DAST-AUTZ-FENETRE"), `TF-2974 · une fin avec heure (minuit local du jour) n'est pas étendue à la fin du jour → FAIL (obtenu ${r.verdict})`);
+    }
+    {
+      // un jour qui n'existe pas ne glisse pas au mois suivant : illisible, refus net
+      const r = jouer("fin-inexistante", veille, "2026-02-30");
+      ok(r.verdict === "FAIL" && /illisible/.test(msgFenetre(r)), `TF-2974 · une date inexistante (2026-02-30) est refusée comme illisible, pas décalée au 2 mars (obtenu ${r.verdict}, « ${msgFenetre(r).slice(0, 80)} »)`);
+    }
+  } finally { fs.rmSync(dossierFenetre, { recursive: true, force: true }); }
+}
 // ── ZAP absent : SKIP motivé, jamais un PASS de complaisance ─────────────────
 {
   const r = runDast(["--cible", CIBLE_OK, "--autorisation", AUTZ("autorisation-valide.json")], { WEBSEC_DAST_ZAP: AUTZ("zap-qui-n-existe-pas") });
